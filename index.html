@@ -67,7 +67,7 @@
       <text class="fuji-label" x="190" y="352" text-anchor="middle">후지산</text>
       <g id="legs">
         <path class="leg" data-day="5"  stroke="var(--d5)"  d="M930,196 L760,196 L640,206 L700,216"/>
-        <path class="leg" data-day="6"  stroke="var(--d6)"  d="M700,216 L640,206 L646,252 L560,320"/>
+        <path class="leg" data-day="6"  stroke="var(--d6)"  d="M700,216 L646,252 L632,330 L700,216"/>
         <path class="leg" data-day="7"  stroke="var(--d7)"  d="M700,216 L662,296 L620,362 L400,446 L122,476 L176,446"/>
         <path class="leg" data-day="8"  stroke="var(--d8)"  d="M176,454 L122,484 L402,454 L626,368 L668,302 L707,222"/>
         <path class="leg" data-day="9"  stroke="var(--d9)"  d="M700,216 L694,306 L640,366 L520,428 L476,470 L460,520"/>
@@ -81,7 +81,7 @@
         <text class="lbl" x="930" y="168" text-anchor="middle">나리타공항</text>
         <text class="lbl-sub" x="930" y="222" text-anchor="middle">12/5 도착 · 12/12 출발</text>
       </g>
-      <g class="st" data-days="5 6 12">
+      <g class="st" data-days="5 12">
         <circle class="stn" cx="640" cy="206" r="7"/>
         <text class="lbl" x="628" y="190" text-anchor="end">우에노</text>
       </g>
@@ -94,12 +94,16 @@
         <circle class="stn" cx="646" cy="252" r="7"/>
         <text class="lbl" x="660" y="258">아키하바라</text>
       </g>
+      <g class="st" data-days="6">
+        <circle class="stn" cx="632" cy="330" r="7"/>
+        <text class="lbl" x="618" y="336" text-anchor="end">긴자</text>
+      </g>
       <g class="st" data-days="7 8">
         <circle class="stn" cx="664" cy="298" r="7"/>
         <text class="lbl" x="678" y="304">도쿄역</text>
         <text class="lbl-sub" x="678" y="320">신칸센</text>
       </g>
-      <g class="st" data-days="6 10 11 12">
+      <g class="st" data-days="10 11 12">
         <circle class="stay" cx="560" cy="318" r="11"/><circle class="stay-core" cx="560" cy="318" r="4"/>
         <text class="lbl" x="544" y="314" text-anchor="end">시부야</text>
         <text class="lbl-sub" x="544" y="332" text-anchor="end">숙소 12/10–12/12</text>
@@ -258,7 +262,7 @@
     { d: 5, dow: '토', title: '도착, 아사쿠사', short: '도착 · 아사쿠사', night: 'asakusa', move: ['나리타공항', '아사쿠사'],
       items: [['12:40', '인천 T1 출발 (MM642)'], ['15:15', '나리타 도착, 입국 약 1시간'], ['저녁', '스카이라이너로 우에노, 긴자선으로 아사쿠사', '', [['아사쿠사', '浅草駅']]]],
       book: [['항공', 'MM642', '인천 T1 12:40 → 나리타 15:15'], ['열차', '스카이라이너', '나리타 → 우에노 · 온라인으로 미리 구매']] },
-    { d: 6, dow: '일', title: '아키하바라, 시부야', short: '아키하바라 · 시부야', night: 'asakusa',
+    { d: 6, dow: '일', title: '아키하바라, 긴자', short: '아키하바라 · 긴자', night: 'asakusa',
       items: [['오전', '아키하바라', '', [['아키하바라', '秋葉原駅']]], ['이동', '긴자선 (아키하바라는 스에히로초역에서 도보 약 5분)']] },
     { d: 7, dow: '월', title: '신칸센으로 후지산 남쪽', short: '후지산 남쪽', night: 'fuji', move: ['아사쿠사', '후지시'], moveNote: '캐리어는 아사쿠사 숙소에 두고 1박 짐만',
       items: [['09:50', '1박 짐만 챙겨 아사쿠사 출발'], ['10:27', '도쿄역 고다마 817 탑승', '', [['도쿄역', '東京駅']]], ['11:32', '신후지 도착'], ['오후', '후지 꿈의 대교', '', [['후지 꿈의 대교', '富士夢の大橋']]], ['저녁', '온천 유라기노사토', '', [['온천 유라기노사토', '湯らぎの里 富士市']]]],
