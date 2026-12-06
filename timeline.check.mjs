@@ -126,6 +126,111 @@ assert.ok(rowsHtml.includes(encodeURIComponent('横浜赤レンガ倉庫')));
 assert.equal(stayContext.itemMaps(['오전', '숙소 체크아웃']), '', 'rows without places get no buttons');
 assert.ok(!/<a href="' \+ mapsUrl\(p\)/.test(html) && html.includes("mapButtons(p, p.name)"), 'added places use the two buttons');
 console.log('place info and directions split ok');
+
+// 영업시간: status now, the day's hours and break, the plan warning, and loading through Google with a device cache
+const store = new Map();
+const hoursCtx = vm.createContext({
+  esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+  console: { error() {} }, Date, JSON, Promise,
+  localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+  renderTimeline() { hoursCtx.renders = (hoursCtx.renders || 0) + 1; },
+});
+vm.runInContext(html.slice(html.indexOf('  // ── 영업시간:'), html.indexOf('  function voteButtons(')), hoursCtx);
+const plain = x => JSON.parse(JSON.stringify(x)); // arrays made inside the vm context have another prototype
+const at = (day, h, m = 0) => day * 1440 + h * 60 + m; // 0 = Sunday, as Google counts
+const pt = (day, hour, minute = 0) => ({ day, hour, minute });
+const ramen = { offset: 540, status: 'OPERATIONAL', periods: [
+  { open: pt(3, 11), close: pt(3, 15) }, { open: pt(3, 17), close: pt(3, 22) }, // 수: lunch, break, dinner
+  { open: pt(5, 11), close: pt(6, 2) },                                       // 금: past midnight
+  { open: pt(6, 22), close: pt(0, 3) },                                       // 토 night into 일 (wraps the week)
+] };                                                                          // 목 and others: 휴무
+const label = t => hoursCtx.hoursAt(ramen, t);
+assert.deepEqual({ ...label(at(3, 12)) }, { state: 'open', label: '영업 중 · 15:00 마감' });
+assert.deepEqual({ ...label(at(3, 14, 30)) }, { state: 'soon', label: '곧 마감 · 15:00 마감' }, 'within the hour of closing');
+assert.deepEqual({ ...label(at(3, 15, 30)) }, { state: 'break', label: '브레이크 타임 · 17:00 재개' });
+assert.deepEqual({ ...label(at(3, 10)) }, { state: 'before', label: '영업 전 · 11:00 오픈' });
+assert.deepEqual({ ...label(at(3, 22, 30)) }, { state: 'after', label: '영업 종료 · 금 11:00 오픈' });
+assert.deepEqual({ ...label(at(4, 12)) }, { state: 'off', label: '휴무 · 금 11:00 오픈' });
+assert.deepEqual({ ...label(at(6, 0, 30)) }, { state: 'open', label: '영업 중 · 02:00 마감' }, "Friday's opening still runs after midnight");
+assert.deepEqual({ ...label(at(6, 3)) }, { state: 'before', label: '영업 전 · 22:00 오픈' }, 'after a past-midnight close, the day has not opened yet');
+assert.deepEqual({ ...label(at(0, 1)) }, { state: 'open', label: '영업 중 · 03:00 마감' }, 'Saturday night runs into Sunday across the week boundary');
+assert.deepEqual({ ...label(at(2, 12)) }, { state: 'off', label: '휴무 · 수 11:00 오픈' });
+assert.deepEqual(plain(hoursCtx.openHoursOn(ramen, 3)), { text: '11:00–15:00 · 17:00–22:00', breaks: ['15:00–17:00'] });
+assert.deepEqual(plain(hoursCtx.openHoursOn(ramen, 5)), { text: '11:00–02:00', breaks: [] });
+assert.deepEqual(plain(hoursCtx.openHoursOn(ramen, 4)), { text: '휴무', breaks: [] });
+const allDay = { periods: [{ open: pt(0, 0) }] };
+assert.deepEqual({ ...hoursCtx.hoursAt(allDay, at(2, 3)) }, { state: 'open', label: '24시간 영업' });
+assert.equal(hoursCtx.openHoursOn(allDay, 2).text, '24시간 영업');
+assert.deepEqual({ ...hoursCtx.hoursAt({ periods: [], status: 'CLOSED_PERMANENTLY' }, 0) }, { state: 'closed', label: '폐업' });
+assert.deepEqual({ ...hoursCtx.hoursAt({ periods: ramen.periods, status: 'CLOSED_TEMPORARILY' }, at(3, 12)) }, { state: 'closed', label: '임시 휴업' });
+assert.equal(hoursCtx.hoursAt({ periods: [] }, 0), null, 'no hours from Google: no line');
+assert.equal(hoursCtx.weekMinute(Date.UTC(2026, 11, 9, 3, 0), 540), at(3, 12), '12/9 03:00 UTC is Wednesday noon in Tokyo');
+assert.equal(hoursCtx.weekMinute(Date.UTC(2026, 11, 9, 3, 0), undefined), at(3, 12), 'no offset from Google: Tokyo');
+
+const wedNoon = Date.UTC(2026, 11, 9, 3, 0);
+hoursCtx.hoursData['ChIJ_ramen'] = ramen;
+const shown = h => h.replace(/<[^>]+>/g, ''); // the text a reader sees
+const line = hoursCtx.hoursLine({ placeId: 'ChIJ_ramen', time: '16:00' }, 9, wedNoon);
+assert.match(line, /data-state="open"/);
+assert.match(line, /지금 영업 중 · 15:00 마감/);
+assert.match(shown(line), /12\/9\(수\) 11:00–15:00 · 17:00–22:00 · 브레이크 15:00–17:00/);
+assert.match(line, /<span class="nw">17:00–22:00<\/span>/, 'each range stays whole when the line wraps');
+assert.match(line, /계획한 16:00엔 브레이크 타임/, 'the plan lands in the break');
+assert.ok(!hoursCtx.hoursLine({ placeId: 'ChIJ_ramen', time: '12:00' }, 9, wedNoon).includes('hours-warn'), 'no warning when the plan is inside the hours');
+assert.match(shown(hoursCtx.hoursLine({ placeId: 'ChIJ_ramen', time: '12:00' }, 10, wedNoon)), /12\/10\(목\) 휴무.*계획한 12:00엔 휴무/s, 'a plan on a day off');
+assert.equal(hoursCtx.hoursLine({ time: '12:00' }, 9, wedNoon), '', 'typed-in places have no place id');
+assert.equal(hoursCtx.hoursLine({ placeId: 'ChIJ_unknown', time: '12:00' }, 9, wedNoon), '', 'still loading');
+hoursCtx.hoursData['ChIJ_gone'] = { periods: [], status: 'CLOSED_PERMANENTLY', offset: 540 };
+const gone = hoursCtx.hoursLine({ placeId: 'ChIJ_gone', time: '12:00' }, 9, wedNoon);
+assert.match(gone, /지금 폐업/);
+assert.ok(!gone.includes('hours-day') && !gone.includes('hours-warn'), 'a closed business shows only that');
+
+// loading: one Google lookup per place, cached on the device; a failure leaves the place without a line
+const fetched = [];
+hoursCtx.loadMaps = () => Promise.resolve(true);
+hoursCtx.google = { maps: { importLibrary: async name => {
+  assert.equal(name, 'places');
+  return { Place: class {
+    constructor({ id }) { this.id = id; }
+    async fetchFields({ fields }) {
+      fetched.push([this.id, fields]);
+      if (this.id === 'ChIJ_fail') throw new Error('quota');
+      if (this.id === 'ChIJ_park') return; // no opening hours at all
+      this.regularOpeningHours = { periods: ramen.periods.map(p => ({ open: { ...p.open, extra: 1 }, close: p.close && { ...p.close } })) };
+      this.utcOffsetMinutes = 540;
+      this.businessStatus = 'OPERATIONAL';
+    }
+  } };
+} } };
+store.set('hours:ChIJ_cached', JSON.stringify({ at: Date.now(), hours: allDay }));
+store.set('hours:ChIJ_stale', JSON.stringify({ at: Date.now() - 7 * 3600000, hours: allDay }));
+hoursCtx.renders = 0;
+hoursCtx.requestHours(['ChIJ_new', 'ChIJ_cached', 'ChIJ_stale', 'ChIJ_fail', 'ChIJ_park', '', 'ChIJ_new']);
+hoursCtx.requestHours(['ChIJ_new']); // already on its way: no second lookup
+await new Promise(r => setTimeout(r, 20));
+assert.deepEqual(fetched.map(f => f[0]).sort(), ['ChIJ_fail', 'ChIJ_new', 'ChIJ_park', 'ChIJ_stale'], 'cached and duplicate ids are not looked up');
+assert.deepEqual(plain(fetched[0][1]), ['regularOpeningHours', 'utcOffsetMinutes', 'businessStatus']);
+assert.deepEqual(JSON.parse(JSON.stringify(hoursCtx.hoursData['ChIJ_new'])), { periods: ramen.periods.map(p => ({ open: { ...p.open }, close: { ...p.close } })), offset: 540, status: 'OPERATIONAL' }, 'only day/hour/minute are kept');
+assert.deepEqual(JSON.parse(JSON.stringify(hoursCtx.hoursData['ChIJ_cached'])), allDay, 'fresh cache used');
+assert.equal(hoursCtx.hoursData['ChIJ_fail'], null);
+assert.equal(hoursCtx.hoursData['ChIJ_park'], null, 'a place without hours is remembered as none');
+assert.equal(JSON.parse(store.get('hours:ChIJ_new')).hours.offset, 540, 'saved for the next visit');
+assert.equal(hoursCtx.renders, 1, 'one re-render once the batch is in');
+hoursCtx.requestHours(['ChIJ_new', 'ChIJ_fail']);
+await new Promise(r => setTimeout(r, 5));
+assert.equal(fetched.length, 4, 'known places are not asked again, even after a failure');
+// no key configured: no lookups, no lines
+const noKey = vm.createContext({ ...hoursCtx, loadMaps: () => Promise.resolve(false), renderTimeline() {}, console: { error() {} } });
+vm.runInContext(html.slice(html.indexOf('  // ── 영업시간:'), html.indexOf('  function voteButtons(')), noKey);
+noKey.loadMaps = () => Promise.resolve(false);
+noKey.requestHours(['ChIJ_x']);
+await new Promise(r => setTimeout(r, 5));
+assert.equal(noKey.hoursData['ChIJ_x'], null);
+assert.ok(html.includes('requestHours(rows.filter(function (r) { return r.place; })'), 'the timeline asks for the hours of the places it shows');
+// every function in the page script shares one scope: a second declaration silently replaces the first (dayHours did once)
+const declared = [...html.matchAll(/^\s*function (\w+)\(/gm)].map(m => m[1]);
+assert.deepEqual(declared.filter((n, i) => declared.indexOf(n) !== i), [], 'no function name is declared twice in index.html');
+console.log('opening hours ok');
 // 여행 완료 stamps: where the page opens, and the shared toggle
 const doneContext = vm.createContext({
   DAYS: [5, 6, 7].map(d => ({ d })), doneDays: [], current: 5, orderVersion: 0, placesLoaded: true, loadFailed: false,
