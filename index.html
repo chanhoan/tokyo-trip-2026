@@ -416,15 +416,144 @@
     });
     return ordered;
   }
+  // Google Maps, two ways: transit directions to a place, or the place's own page (hours, reviews, photos)
   function mapsUrl(p) {
     return 'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=' + encodeURIComponent(p.name) +
       (p.placeId ? '&destination_place_id=' + encodeURIComponent(p.placeId) : '');
   }
-  // item[3]: [[label, mapsQuery]] — turns each label inside the text into a directions link
+  function placeUrl(p) {
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.name) +
+      (p.placeId ? '&query_place_id=' + encodeURIComponent(p.placeId) : '');
+  }
+  // a tap on a place name used to start directions straight away; now 정보 and 길찾기 are separate buttons
+  function mapButtons(p, label) {
+    return '<span class="map-acts" role="group" aria-label="' + esc(label) + ' 지도">' +
+      '<a class="map-act" href="' + esc(placeUrl(p)) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + ' 정보 보기">정보</a>' +
+      '<a class="map-act" href="' + esc(mapsUrl(p)) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + ' 길찾기">길찾기</a></span>';
+  }
+  // item[3]: [[label, mapsQuery]] — each label stays bold in the text and gets its own 정보 · 길찾기 line under it
   function itemText(it) {
-    return (it[3] || []).reduce(function (html, l) {
-      return html.replace(esc(l[0]), '<a href="' + esc(mapsUrl({ name: l[1] })) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>');
+    var links = it[3] || [];
+    return links.reduce(function (html, l) {
+      return html.replace(esc(l[0]), '<strong class="place">' + esc(l[0]) + '</strong>');
     }, esc(it[1]));
+  }
+  function itemMaps(it) {
+    return (it[3] || []).map(function (l) {
+      return '<span class="map-row"><span class="map-name">' + esc(l[0]) + '</span>' + mapButtons({ name: l[1] }, l[0]) + '</span>';
+    }).join('');
+  }
+  // ── 영업시간: Google's regularOpeningHours for places picked from search (they carry a place id) ──
+  // Times are minutes into the week at the place (Sunday 00:00 = 0), as Google's periods count days: 0 = Sunday.
+  var WEEK = 7 * 1440;
+  var WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+  function hm(min) {
+    min = ((min % 1440) + 1440) % 1440;
+    return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+  }
+  // every opening as [start, end] in week minutes; a close after midnight (or on a later day) runs past the start's day
+  function openSpans(hours) {
+    return (hours.periods || []).filter(function (p) { return p.open; }).map(function (p) {
+      var start = p.open.day * 1440 + p.open.hour * 60 + p.open.minute;
+      if (!p.close) return [start, start + WEEK]; // Google's way of saying "open around the clock"
+      var end = p.close.day * 1440 + p.close.hour * 60 + p.close.minute;
+      return [start, end > start ? end : end + WEEK];
+    }).sort(function (a, b) { return a[0] - b[0]; });
+  }
+  // the openings that start on weekday w, for the "12/9(수) 11:00–15:00 · 17:00–22:00 · 브레이크 15:00–17:00" line
+  function openHoursOn(hours, w) {
+    var all = openSpans(hours);
+    // open around the clock is one never-closing opening that Google pins to Sunday: it covers every day
+    if (all.some(function (s) { return s[1] - s[0] >= WEEK; })) return { text: '24시간 영업', breaks: [] };
+    var spans = all.filter(function (s) { return Math.floor(s[0] / 1440) === w; });
+    if (!spans.length) return { text: '휴무', breaks: [] };
+    var breaks = [];
+    for (var i = 1; i < spans.length; i++) if (spans[i][0] > spans[i - 1][1]) breaks.push(hm(spans[i - 1][1]) + '–' + hm(spans[i][0]));
+    return { text: spans.map(function (s) { return hm(s[0]) + '–' + hm(s[1]); }).join(' · '), breaks: breaks };
+  }
+  // what the place is doing at week minute t: open / soon (closing within the hour) / break / before / after / off / closed
+  function hoursAt(hours, t) {
+    if (hours.status === 'CLOSED_PERMANENTLY') return { state: 'closed', label: '폐업' };
+    if (hours.status === 'CLOSED_TEMPORARILY') return { state: 'closed', label: '임시 휴업' };
+    var spans = openSpans(hours);
+    if (!spans.length) return null;
+    // look at each span and its copy a week earlier, so a Saturday-night opening still covers early Sunday
+    var all = spans.concat(spans.map(function (s) { return [s[0] - WEEK, s[1] - WEEK]; }));
+    var now = all.find(function (s) { return s[0] <= t && t < s[1]; });
+    if (now) {
+      if (now[1] - now[0] >= WEEK) return { state: 'open', label: '24시간 영업' };
+      return now[1] - t <= 60 ? { state: 'soon', label: '곧 마감 · ' + hm(now[1]) + ' 마감' } : { state: 'open', label: '영업 중 · ' + hm(now[1]) + ' 마감' };
+    }
+    var dayStart = Math.floor(t / 1440) * 1440;
+    var later = all.filter(function (s) { return s[0] > t; }).sort(function (a, b) { return a[0] - b[0]; })[0] ||
+      [spans[0][0] + WEEK];
+    // a break or 영업 종료 only after an opening that began today: last night's late close does not make this morning a break
+    var earlierToday = all.some(function (s) { return s[0] >= dayStart && s[1] <= t; });
+    if (later[0] < dayStart + 1440) {
+      return earlierToday ? { state: 'break', label: '브레이크 타임 · ' + hm(later[0]) + ' 재개' } : { state: 'before', label: '영업 전 · ' + hm(later[0]) + ' 오픈' };
+    }
+    var nextDay = WEEKDAY[Math.floor(((later[0] % WEEK) + WEEK) % WEEK / 1440)];
+    return earlierToday
+      ? { state: 'after', label: '영업 종료 · ' + nextDay + ' ' + hm(later[0]) + ' 오픈' }
+      : { state: 'off', label: '휴무 · ' + nextDay + ' ' + hm(later[0]) + ' 오픈' };
+  }
+  // week minute of a moment at the place: utcOffsetMinutes from Google, Tokyo (+9h) when it gave none
+  function weekMinute(ms, offset) {
+    var d = new Date(ms + (offset == null ? 540 : offset) * 60000);
+    return d.getUTCDay() * 1440 + d.getUTCHours() * 60 + d.getUTCMinutes();
+  }
+  // the hours line under an added place: status now, that day's hours and break, and a warning when the plan misses them
+  function hoursLine(p, d, nowMs) {
+    var hours = p.placeId && hoursData[p.placeId];
+    if (!hours) return '';
+    var nowState = hoursAt(hours, weekMinute(nowMs, hours.offset));
+    if (!nowState) return '';
+    var w = new Date(Date.UTC(2026, 11, d)).getUTCDay();
+    var day = openHoursOn(hours, w);
+    var planned = /^\d\d:\d\d$/.test(p.time) ? hoursAt(hours, w * 1440 + Number(p.time.slice(0, 2)) * 60 + Number(p.time.slice(3))) : null;
+    var miss = planned && planned.state !== 'open' && planned.state !== 'soon' && nowState.state !== 'closed'
+      ? '<span class="hours-warn">계획한 ' + esc(p.time) + '엔 ' + esc(planned.label.split(' · ')[0]) + '</span>' : '';
+    return '<span class="hours" data-state="' + nowState.state + '"><span class="hours-now">지금 ' + esc(nowState.label) + '</span>' +
+      // each range stays whole on a narrow phone: the line breaks between "11:00–15:00" pieces, never inside one
+      (nowState.state === 'closed' ? '' : '<span class="hours-day"><span class="nw">12/' + d + '(' + WEEKDAY[w] + ')</span> ' +
+        day.text.split(' · ').map(function (s) { return '<span class="nw">' + esc(s) + '</span>'; }).join(' · ') +
+        (day.breaks.length ? ' · <span class="nw">브레이크 ' + esc(day.breaks.join(', ')) + '</span>' : '') + '</span>') + miss + '</span>';
+  }
+  var hoursData = {};      // placeId → { periods, offset, status }, or null when Google has no hours for it
+  var hoursPending = {};
+  var HOURS_TTL = 6 * 3600000; // hours rarely change: one Google lookup per place per device every six hours
+  function requestHours(ids) {
+    var need = ids.filter(function (id, i) { return id && ids.indexOf(id) === i && !(id in hoursData) && !hoursPending[id]; }); // the same place twice in a day: one lookup
+    need = need.filter(function (id) {
+      try {
+        var c = JSON.parse(localStorage.getItem('hours:' + id) || 'null');
+        if (c && Date.now() - c.at < HOURS_TTL) { hoursData[id] = c.hours; return false; }
+      } catch (e) { /* storage blocked: ask Google */ }
+      return true;
+    });
+    if (!need.length) return;
+    need.forEach(function (id) { hoursPending[id] = true; });
+    loadMaps()
+      .then(function (ok) { return ok ? google.maps.importLibrary('places') : null; })
+      .then(function (lib) {
+        return Promise.all(need.map(function (id) {
+          if (!lib) return null;
+          var place = new lib.Place({ id: id });
+          return place.fetchFields({ fields: ['regularOpeningHours', 'utcOffsetMinutes', 'businessStatus'] }).then(function () {
+            var point = function (x) { return x && { day: x.day, hour: x.hour, minute: x.minute }; };
+            var periods = (place.regularOpeningHours && place.regularOpeningHours.periods || []).map(function (p) { return { open: point(p.open), close: point(p.close) }; });
+            hoursData[id] = periods.length || place.businessStatus && place.businessStatus !== 'OPERATIONAL'
+              ? { periods: periods, offset: place.utcOffsetMinutes, status: place.businessStatus || '' } : null;
+            try { localStorage.setItem('hours:' + id, JSON.stringify({ at: Date.now(), hours: hoursData[id] })); } catch (e) { /* storage blocked: ask again next visit */ }
+          });
+        }).map(function (job, i) { return Promise.resolve(job).catch(function (err) { console.error('hours failed', need[i], err); }); }));
+      })
+      // hours are a nicety: a place without them just shows no line; try again on the next page load
+      .catch(function (err) { console.error('hours failed', err); })
+      .then(function () {
+        need.forEach(function (id) { delete hoursPending[id]; if (!(id in hoursData)) hoursData[id] = null; });
+        renderTimeline();
+      });
   }
   function voteButtons(place) {
     var THUMB_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v12" class="cuff"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>';
@@ -458,11 +587,12 @@
     var ol = document.getElementById('tl');
     if (!ol) return;
     var rows = timelineRows(byDay(current));
+    requestHours(rows.filter(function (r) { return r.place; }).map(function (r) { return r.place.placeId; }));
     var focus = focusKey || document.activeElement?.dataset.voteFocus;
     ol.innerHTML = rows.map(function (r, index) {
       if (r.item) {
         return '<li><span class="t">' + esc(r.item[0]) + rowWeather(r.item[0]) + '</span><span class="x"><span class="txt">' + itemText(r.item) +
-          (r.item[2] ? '<span class="pill">' + esc(r.item[2]) + '</span>' : '') + '</span>' +
+          (r.item[2] ? '<span class="pill">' + esc(r.item[2]) + '</span>' : '') + itemMaps(r.item) + '</span>' +
           '<span class="reorder">' + [-1, 1].map(function (step) {
             var label = step < 0 ? '위로' : '아래로';
             return '<button type="button" class="move-item" data-id="' + esc(r.id) + '" data-step="' + step +
@@ -474,7 +604,8 @@
       }
       var p = r.place;
       return '<li class="added"><span class="t">' + esc(p.time) + rowWeather(p.time) + '</span><span class="x">' +
-        '<a href="' + mapsUrl(p) + '" target="_blank" rel="noopener">' + esc(p.name) + '</a>' +
+        '<span class="pname-row"><strong class="pname">' + esc(p.name) + '</strong>' + mapButtons(p, p.name) + '</span>' +
+        hoursLine(p, current, Date.now()) +
         (p.address ? '<span class="addr">' + esc(p.address) + '</span>' : '') +
         (p.memo ? '<span class="memo">' + esc(p.memo) + '</span>' : '') +
         '<span class="by">' + esc(p.by) + ' 추가 <button class="edit" type="button" data-id="' + esc(p.id) + '" aria-label="' + esc(p.name) + ' 수정">수정</button><button class="del" type="button" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '" aria-label="' + esc(p.name) + ' 지우기">지우기</button></span>' +

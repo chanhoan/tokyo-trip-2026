@@ -10,6 +10,7 @@
   --sea: #dce9ef;
   --accent: #c8102e;
   --fx-up: #d0112b; --fx-down: #1a5fd0; /* 환율 상승 red, 하락 blue */
+  --warn: #a35a00; --ok: #007a43; /* 영업시간: 곧 마감 · 브레이크 타임 amber, 영업 중 green */
   --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   /* one line colour per day, rail-map style */
@@ -20,14 +21,14 @@
   :root:not([data-theme="light"]) {
     --paper: #15181a; --card: #1e2225; --ink: #eef0ee; --muted: #a2a9ad;
     --rule: #30363a; --soft: #262b2e; --land: #22272a; --sea: #1a2a33; --accent: #ff5a6e;
-    --fx-up: #ff6b78; --fx-down: #6ea8ff;
+    --fx-up: #ff6b78; --fx-down: #6ea8ff; --warn: #f0b450; --ok: #5fd39a;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --paper: #15181a; --card: #1e2225; --ink: #eef0ee; --muted: #a2a9ad;
   --rule: #30363a; --soft: #262b2e; --land: #22272a; --sea: #1a2a33; --accent: #ff5a6e;
-  --fx-up: #ff6b78; --fx-down: #6ea8ff;
+  --fx-up: #ff6b78; --fx-down: #6ea8ff; --warn: #f0b450; --ok: #5fd39a;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -297,21 +298,44 @@ svg.map { display: block; width: 100%; height: 320px; }
 .tl li.added .x::before { background: var(--c); }
 .tl li.added .x { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; }
 .tl li.added .x > :not(.votes) { grid-column: 1; }
-.tl li.added a { font-weight: 700; justify-self: start; }
-.tl li a::after { content: " ↗"; font-weight: 500; font-size: 12px; }
+.tl li.added .pname-row { justify-self: start; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.tl .pname { font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+/* 정보 · 길찾기: two small buttons per place instead of one name link that always opened directions */
+.tl .place { font-weight: 700; }
+.tl .map-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; }
+.tl .map-name { font-size: 13px; color: var(--muted); word-break: keep-all; }
+.map-acts { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
+.map-row .map-acts, .pname-row .map-acts { margin-left: 0; }
+.map-act { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; }
+.map-act::after { content: "↗"; margin-left: 3px; font-weight: 500; color: var(--muted); }
+.map-act:hover { border-color: var(--ink); }
+/* 영업시간 under an added place: status now (coloured), that day's hours and break, and a warning when the plan misses them */
+.tl .hours { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.tl .hours-now { font-weight: 700; white-space: nowrap; }
+.tl .hours[data-state="open"] .hours-now { color: var(--ok); }
+.tl .hours[data-state="soon"] .hours-now, .tl .hours[data-state="break"] .hours-now { color: var(--warn); }
+.tl .hours:is([data-state="before"], [data-state="after"], [data-state="off"], [data-state="closed"]) .hours-now { color: var(--accent); }
+.tl .hours-day { word-break: keep-all; }
+.tl .hours .nw { white-space: nowrap; }
+.tl .hours-warn { flex-basis: 100%; color: var(--accent); font-weight: 600; word-break: keep-all; }
+.tl .hours-warn::before { content: "⚠ "; }
+@media (max-width: 559px) {
+  .tl .map-row { gap: 2px 6px; }
+  .map-act { padding: 0 9px; }
+}
 .tl .addr, .tl .by { font-size: 12px; color: var(--muted); }
 .tl .memo { font-size: 14px; }
 .tl .tl-note { display: block; font-size: 13px; color: var(--muted); padding-top: 8px; }
 .del, .edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
 .del:hover, .edit:hover { color: var(--accent); }
-.tl li.added .x > .vote-picker { grid-column: 1 / -1; grid-row: 5; }
+.tl li.added .x > .vote-picker { grid-column: 1 / -1; grid-row: 6; }
 .vote-picker { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 2px 8px; margin-top: 10px; padding: 0 10px 10px; border-radius: 10px; background: var(--soft); }
 .vote-picker-title { font-size: 13px; font-weight: 600; }
 .vote-close { width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
 .vote-names { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .vote-names button { min-height: 44px; padding-inline: 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); font-size: 13px; cursor: pointer; }
 /* YouTube-style thumbs in a soft pill at the row's bottom-right: outline → filled when chosen */
-.votes { grid-column: 2; grid-row: 1 / span 4; align-self: end; margin-bottom: -4px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--soft); }
+.votes { grid-column: 2; grid-row: 1 / span 5; align-self: end; margin-bottom: -4px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--soft); }
 .vote {
   position: relative; display: inline-flex; align-items: center; gap: 5px;
   min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: none;
