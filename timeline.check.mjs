@@ -108,6 +108,24 @@ const route = stayContext.routeLink({ ...stay, address: '東京都 台東区 1-2
 assert.ok(route.includes(encodeURIComponent('東京都 台東区 1-2-3')));
 assert.match(route, /https:\/\/www.google.com\/maps\/dir\//);
 console.log('stay details and directions ok');
+// 계획의 장소: 정보(Google Maps place page) and 길찾기(transit directions) are separate buttons, not one name link
+const added = { name: '이치란 & 라멘', placeId: 'ChIJ_abc' };
+assert.equal(stayContext.placeUrl(added), 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('이치란 & 라멘') + '&query_place_id=ChIJ_abc');
+assert.equal(stayContext.placeUrl({ name: '江の島' }), 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('江の島'), 'no place id: a plain search');
+const buttons = stayContext.mapButtons(added, added.name);
+const hrefs = [...buttons.matchAll(/href="([^"]+)"/g)].map(m => m[1].replaceAll('&amp;', '&'));
+assert.deepEqual(hrefs, [stayContext.placeUrl(added), stayContext.mapsUrl(added)], '정보 first, then 길찾기');
+assert.match(buttons, /aria-label="이치란 &amp; 라멘 정보 보기">정보</);
+assert.match(buttons, /aria-label="이치란 &amp; 라멘 길찾기">길찾기</);
+assert.equal((buttons.match(/target="_blank" rel="noopener"/g) || []).length, 2);
+const item = ['오후', '에노시마, 요코하마 관광: 아카렌가 창고', '', [['에노시마', '江の島'], ['아카렌가 창고', '横浜赤レンガ倉庫']]];
+assert.equal(stayContext.itemText(item), '<strong class="place">에노시마</strong>, 요코하마 관광: <strong class="place">아카렌가 창고</strong>', 'names in the text are no longer links');
+const rowsHtml = stayContext.itemMaps(item);
+assert.equal((rowsHtml.match(/class="map-row"/g) || []).length, 2, 'one 정보 · 길찾기 line per place');
+assert.ok(rowsHtml.includes(encodeURIComponent('横浜赤レンガ倉庫')));
+assert.equal(stayContext.itemMaps(['오전', '숙소 체크아웃']), '', 'rows without places get no buttons');
+assert.ok(!/<a href="' \+ mapsUrl\(p\)/.test(html) && html.includes("mapButtons(p, p.name)"), 'added places use the two buttons');
+console.log('place info and directions split ok');
 // 여행 완료 stamps: where the page opens, and the shared toggle
 const doneContext = vm.createContext({
   DAYS: [5, 6, 7].map(d => ({ d })), doneDays: [], current: 5, orderVersion: 0, placesLoaded: true, loadFailed: false,
