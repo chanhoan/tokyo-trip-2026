@@ -74,6 +74,13 @@ section[id^="v-"] { display: grid; gap: 16px; }
 .s-terms { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .s-terms dt { font-weight: 700; color: var(--ink); }
 .s-terms dd { margin: 0; }
+.s-row .tr { font-size: 15px; font-weight: 500; }
+.secondary { width: 100%; min-height: 48px; border: 1px solid var(--ink); border-radius: 12px; background: var(--card); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; }
+.secondary:disabled { opacity: .5; cursor: default; }
+.tbl td small { display: block; }
+.t-suggest { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); background: var(--soft); border-radius: 8px; padding: 6px 6px 6px 12px; }
+.t-suggest[hidden] { display: none; }
+.t-suggest button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--ink); color: var(--card); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .s-share { margin: 0; padding: 10px 12px; background: var(--card); border: 1px dashed var(--muted); border-radius: 10px; font: 12px/1.6 var(--font-mono); white-space: pre-wrap; }
 /* dialogs: centred window by default (mouse), bottom sheet on touch screens */
 .sheet, .confirm, .roulette { border: 0; padding: 20px; background: var(--card); color: var(--ink); border-radius: 16px; box-shadow: 0 8px 32px rgb(0 0 0 / .25); }
@@ -161,6 +168,11 @@ section[id^="v-"] { display: grid; gap: 16px; }
     <ol class="s-list" id="h-list"></ol>
   </div>
   <button type="button" class="primary" id="add-btn">+ 차수 추가</button>
+  <div style="display: grid; gap: 8px">
+    <div class="sec-head" style="margin: 0"><h2 style="font-size: 15px">중간 송금</h2><span class="hint" id="t-hint">누르면 삭제할 수 있어요</span></div>
+    <ol class="s-list" id="t-items"></ol>
+  </div>
+  <button type="button" class="secondary" id="t-add">+ 송금 기록</button>
 </section>
 
 <section id="v-result" hidden aria-label="정산 결과">
@@ -175,7 +187,8 @@ section[id^="v-"] { display: grid; gap: 16px; }
     <dl class="s-terms">
       <dt>결제한 금액</dt><dd>계산대에서 직접 낸 돈</dd>
       <dt>부담 금액</dt><dd>참석한 차수의 1인 금액 합계</dd>
-      <dt>정산</dt><dd>결제한 금액이 더 크면 받기, 작으면 보내기 (총무와 주고받음)</dd>
+      <dt>중간 송금</dt><dd>여행 중에 이미 보낸·받은 돈. 보낸 만큼 덜 보내고, 받은 만큼 덜 받아요</dd>
+      <dt>정산</dt><dd>결제한 금액 − 부담 금액 ± 중간 송금. 남은 금액만큼 받기·보내기 (총무와 주고받음)</dd>
     </dl>
   </div>
   <div style="display: grid; gap: 6px">
@@ -183,6 +196,8 @@ section[id^="v-"] { display: grid; gap: 16px; }
     <pre class="s-share" id="r-share"></pre>
   </div>
   <button type="button" class="primary" id="copy-btn">결과 복사하기</button>
+  <button type="button" class="secondary" id="midway-btn">지금 금액 다 보냈어요 · 중간 정산</button>
+  <p class="s-help" id="midway-help">위 금액을 지금 주고받았다면 눌러 주세요. 중간 송금으로 기록돼 정산이 0에서 다시 시작하고, 이후 차수만 새로 계산돼요.</p>
 </section>
 </div>
 
@@ -203,6 +218,20 @@ section[id^="v-"] { display: grid; gap: 16px; }
   </form>
 </dialog>
 
+<dialog id="tr" class="sheet" aria-labelledby="tr-title">
+  <form id="tr-form" novalidate>
+    <div class="d-head"><h2 id="tr-title" tabindex="-1" autofocus>중간 송금 기록</h2><button type="button" class="d-x" id="tr-close" aria-label="닫기">×</button></div>
+    <fieldset class="s-field"><legend>보낸 사람</legend><div class="chips" id="tr-from"></div></fieldset>
+    <fieldset class="s-field"><legend>받은 사람</legend><div class="chips" id="tr-to"></div></fieldset>
+    <p class="t-suggest" id="tr-suggest" hidden><span id="tr-suggest-text"></span><button type="button" id="tr-fill">이 금액 넣기</button></p>
+    <label class="s-field">금액<span class="s-amount"><span aria-hidden="true">¥</span><input id="tr-amount" type="text" inputmode="numeric" autocomplete="off" aria-label="보낸 금액 (엔)"></span></label>
+    <div style="display: grid; gap: 10px">
+      <p class="d-err" id="tr-err" role="alert"></p>
+      <button type="submit" class="primary" id="tr-save">저장</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="roulette" class="roulette" aria-labelledby="roulette-title">
   <h2 id="roulette-title" tabindex="-1" autofocus></h2>
   <div class="wheel-box"><div class="wheel" id="wheel"></div></div>
@@ -214,12 +243,12 @@ section[id^="v-"] { display: grid; gap: 16px; }
 <dialog id="confirm" class="confirm" aria-labelledby="c-text">
   <form method="dialog">
     <p id="c-text"></p>
-    <div class="d-actions"><button value="cancel">취소</button><button value="ok">삭제</button></div>
+    <div class="d-actions"><button value="cancel">취소</button><button value="ok" id="c-ok">삭제</button></div>
   </form>
 </dialog>
 
 <script type="module">
-import { yen, settle, treasurerOf, shareText, wheelAngle, iGa, when } from './settle-calc.js';
+import { yen, settle, payments, treasurerOf, shareText, wheelAngle, iGa, when } from './settle-calc.js';
 import { MEMBERS } from './members.js';
 
 const $ = (id) => document.getElementById(id);
@@ -228,6 +257,7 @@ const num = (n) => n.toLocaleString('ja-JP');
 const POLL_MS = 15000;
 
 let expenses = [];
+let transfers = []; // 중간 송금
 let config = { treasurer: '' };
 let loaded = false;
 let draft = null;   // 총무 picked in the settings form
@@ -235,8 +265,11 @@ let editing = null; // expense being edited, null when adding
 
 function setStatus(text) { $('status').textContent = text; }
 
-async function api(method, body, id) {
-  const res = await fetch('/api/expenses' + (id ? '?id=' + encodeURIComponent(id) : ''), {
+async function api(method, body, id, kind) {
+  const query = new URLSearchParams();
+  if (id) query.set('id', id);
+  if (kind) query.set('kind', kind);
+  const res = await fetch('/api/expenses' + (query.size ? '?' + query : ''), {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -252,6 +285,7 @@ async function load() {
   try {
     const data = await api('GET');
     expenses = data.expenses;
+    transfers = data.transfers ?? [];
     config = data.config;
     loaded = true;
     setStatus('');
@@ -291,7 +325,7 @@ const lastRoll = (e) => e.rolls?.[e.rolls.length - 1];
 const rollNote = (e) => (e.rolls?.length ? ` · <span class="roll-note">룰렛 ${e.rolls.length}회 · ${when(lastRoll(e).at)}</span>` : '');
 
 function renderHome() {
-  const rows = settle(expenses, MEMBERS);
+  const rows = settle(expenses, MEMBERS, transfers);
   const treasurer = expenses.length ? treasurerOf(rows, config.treasurer) : config.treasurer;
   $('h-total').textContent = yen(expenses.reduce((s, e) => s + e.amount, 0));
   $('h-pills').innerHTML = `<span>멤버 ${MEMBERS.length}명</span>` + (treasurer ? `<span>총무 ${esc(treasurer)}</span>` : '');
@@ -303,23 +337,51 @@ function renderHome() {
         `<span class="m">` + (e.treat && e.payer === e.treat ? '' : `${esc(e.payer)} 냄 · `) + (e.treat ? `<span class="treat">${esc(e.treat)}${iGa(e.treat)} 쏩니다!</span>`
           : `${attendees(e)} · 1인 ${yen(Math.floor(e.amount / e.split.length))}`) + rollNote(e) + '</span></button></li>').join('')
     : '<li class="s-empty">아직 차수가 없어요. 아래 ‘+ 차수 추가’로 시작해 주세요.</li>';
+  $('t-hint').hidden = !transfers.length;
+  $('t-items').innerHTML = transfers.length
+    ? transfers.map((t) => `<li><button type="button" class="s-row" data-id="${esc(t.id)}">` +
+        `<span class="n">송금</span><span class="tr">${esc(t.from)} → ${esc(t.to)}</span><span class="a">${yen(t.amount)}</span>` +
+        `<span class="m">${when(t.at)}</span></button></li>`).join('')
+    : '<li class="s-empty">여행 중에 미리 보낸 돈이 있으면 기록해 주세요. 정산에서 빼고 계산해요.</li>';
 }
 
 // ── result ──
 function renderResult() {
-  const rows = settle(expenses, MEMBERS);
+  const rows = settle(expenses, MEMBERS, transfers);
   const treasurer = treasurerOf(rows, config.treasurer);
+  const due = payments(rows, treasurer);
+  $('midway-btn').hidden = $('midway-help').hidden = !due.length;
   $('r-treasurer').textContent = '총무 ' + treasurer;
   $('r-body').innerHTML = rows.map((r) => {
     const amount = (n) => `<span style="font-family: var(--font-mono)">${num(n)}</span>`;
     const cell = r.net > 0 ? `<td class="get" style="text-align: right">${amount(r.net)} 받기</td>`
       : r.net < 0 ? `<td class="send" style="text-align: right">${amount(-r.net)} 보내기</td>`
       : '<td class="num zero" style="text-align: right">0</td>';
-    return `<tr><td>${esc(r.name)}${r.name === treasurer ? ' <small>총무</small>' : ''}</td>` +
+    const moved = r.moved > 0 ? `<small>송금 ${num(r.moved)} 보냄</small>` : r.moved < 0 ? `<small>송금 ${num(-r.moved)} 받음</small>` : '';
+    return `<tr><td>${esc(r.name)}${r.name === treasurer ? ' <small style="display: inline">총무</small>' : ''}${moved}</td>` +
       `<td class="num" style="text-align: right">${num(r.paid)}</td><td class="num" style="text-align: right">${num(r.owed)}</td>${cell}</tr>`;
   }).join('');
-  $('r-share').textContent = shareText(rows, treasurer, expenses);
+  $('r-share').textContent = shareText(rows, treasurer, expenses, transfers);
 }
+
+// 중간 정산: record what the table says is due as sent, so the balance starts again from 0.
+$('midway-btn').addEventListener('click', async () => {
+  const rows = settle(expenses, MEMBERS, transfers);
+  const due = payments(rows, treasurerOf(rows, config.treasurer));
+  if (!due.length) return;
+  const list = due.map((p) => `${p.from} → ${p.to} ${yen(p.amount)}`).join('\n');
+  if (!(await ask(`이렇게 보낸 걸로 기록할까요?\n${list}`, '기록'))) return;
+  $('midway-btn').disabled = true;
+  try {
+    for (const p of due) transfers = [...transfers, await api('POST', p, null, 'transfer')];
+    setStatus('중간 정산을 기록했어요. 이제 남은 정산은 0부터 다시 계산돼요.');
+  } catch (err) {
+    setStatus(err.message);
+  } finally {
+    $('midway-btn').disabled = false;
+    render();
+  }
+});
 
 $('copy-btn').addEventListener('click', async () => {
   try {
@@ -361,7 +423,7 @@ $('setup-form').addEventListener('submit', async (e) => {
 
 // ── 차수 add / edit / delete ──
 const amountValue = () => Number($('f-amount').value.replace(/\D/g, '')) || 0;
-const picked = (name) => [...document.querySelectorAll(`#exp-form input[name="${name}"]:checked`)].map((i) => i.value);
+const picked = (name) => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map((i) => i.value);
 
 function updatePer() {
   const count = picked('split').length;
@@ -461,13 +523,18 @@ function spin(item, names) {
 }
 $('roulette-ok').addEventListener('click', () => $('roulette').close());
 
-$('f-del').addEventListener('click', () => {
-  $('c-text').textContent = `${expenses.indexOf(editing) + 1}차를 삭제할까요?`;
+// Yes/no dialog; resolves true on the confirm button.
+function ask(text, ok = '삭제') {
+  $('c-text').textContent = text;
+  $('c-text').style.whiteSpace = 'pre-line';
+  $('c-ok').textContent = ok;
   $('confirm').returnValue = '';
   $('confirm').showModal();
-});
-$('confirm').addEventListener('close', async () => {
-  if ($('confirm').returnValue !== 'ok' || !editing) return;
+  return new Promise((resolve) => $('confirm').addEventListener('close', () => resolve($('confirm').returnValue === 'ok'), { once: true }));
+}
+
+$('f-del').addEventListener('click', async () => {
+  if (!(await ask(`${expenses.indexOf(editing) + 1}차를 삭제할까요?`)) || !editing) return;
   try {
     await api('DELETE', null, editing.id);
     expenses = expenses.filter((x) => x.id !== editing.id);
@@ -475,6 +542,63 @@ $('confirm').addEventListener('close', async () => {
     render();
   } catch (err) {
     $('f-err').textContent = err.message;
+  }
+});
+
+// ── 중간 송금: add / delete ──
+const trAmount = () => Number($('tr-amount').value.replace(/\D/g, '')) || 0;
+let suggestion = 0;
+function updateSuggest() {
+  const from = picked('tr-from')[0];
+  const to = picked('tr-to')[0];
+  const rows = settle(expenses, MEMBERS, transfers);
+  const net = (name) => rows.find((r) => r.name === name)?.net ?? 0;
+  // what the sender still owes, capped by what the receiver is still owed
+  suggestion = from && to && from !== to ? Math.max(0, Math.min(-net(from), net(to))) : 0;
+  $('tr-suggest').hidden = !suggestion;
+  $('tr-suggest-text').textContent = suggestion ? `남은 정산 ${yen(suggestion)}` : '';
+}
+function openTransfer() {
+  $('tr-from').innerHTML = MEMBERS.map((m) => chip('radio', 'tr-from', m, m, false)).join('');
+  $('tr-to').innerHTML = MEMBERS.map((m) => chip('radio', 'tr-to', m, m, false)).join('');
+  $('tr-amount').value = '';
+  $('tr-err').textContent = '';
+  updateSuggest();
+  $('tr').showModal();
+}
+$('t-add').addEventListener('click', openTransfer);
+$('tr-close').addEventListener('click', () => $('tr').close());
+$('tr-from').addEventListener('change', updateSuggest);
+$('tr-to').addEventListener('change', updateSuggest);
+$('tr-fill').addEventListener('click', () => { $('tr-amount').value = num(suggestion); });
+$('tr-amount').addEventListener('input', () => { const v = trAmount(); $('tr-amount').value = v ? num(v) : ''; });
+$('tr-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { from: picked('tr-from')[0] || '', to: picked('tr-to')[0] || '', amount: trAmount() };
+  const problem = !body.from ? '보낸 사람을 골라 주세요.' : !body.to ? '받은 사람을 골라 주세요.'
+    : body.from === body.to ? '보낸 사람과 받은 사람이 같아요.' : !body.amount ? '금액을 넣어 주세요.' : '';
+  if (problem) { $('tr-err').textContent = problem; return; }
+  $('tr-save').disabled = true;
+  try {
+    transfers = [...transfers, await api('POST', body, null, 'transfer')];
+    $('tr').close();
+    render();
+  } catch (err) {
+    $('tr-err').textContent = err.message;
+  } finally {
+    $('tr-save').disabled = false;
+  }
+});
+$('t-items').addEventListener('click', async (e) => {
+  const row = e.target.closest('.s-row');
+  const t = row && transfers.find((x) => x.id === row.dataset.id);
+  if (!t || !(await ask(`${t.from} → ${t.to} ${yen(t.amount)} 송금 기록을 삭제할까요?`))) return;
+  try {
+    await api('DELETE', null, t.id, 'transfer');
+    transfers = transfers.filter((x) => x.id !== t.id);
+    render();
+  } catch (err) {
+    setStatus(err.message);
   }
 });
 
@@ -513,7 +637,7 @@ sheet.addEventListener('close', () => { sheet.classList.remove('settling'); shee
 
 // ── sync: refetch so others' changes show up ──
 window.addEventListener('hashchange', render);
-const idle = () => !document.hidden && !$('exp').open && !$('confirm').open && !$('roulette').open && view() !== 'setup'; // a refresh mid-spin would show the result early
+const idle = () => !document.hidden && !$('exp').open && !$('tr').open && !$('confirm').open && !$('roulette').open && view() !== 'setup'; // a refresh mid-spin would show the result early
 setInterval(() => { if (idle()) load(); }, POLL_MS);
 document.addEventListener('visibilitychange', () => { if (idle()) load(); });
 load();
