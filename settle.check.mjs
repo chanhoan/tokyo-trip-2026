@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { settle, treasurerOf, shareText, yen, wheelAngle, iGa, when } from './settle-calc.js';
-import { parseConfig, parseExpense, treated } from './api/expenses.js';
+import { settle, payments, treasurerOf, shareText, yen, wheelAngle, iGa, when } from './settle-calc.js';
+import { parseConfig, parseExpense, parseTransfer, treated } from './api/expenses.js';
 import { MEMBERS } from './members.js';
 import { readFileSync } from 'node:fs';
 
@@ -15,11 +15,11 @@ const expenses = [
 ];
 const rows = settle(expenses, members);
 const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
-assert.deepEqual(byName['정찬환'], { name: '정찬환', paid: 22800, owed: 9400, net: 13400 });
-assert.deepEqual(byName['정상범'], { name: '정상범', paid: 6400, owed: 9400, net: -3000 });
-assert.deepEqual(byName['한승남'], { name: '한승남', paid: 2400, owed: 3400, net: -1000 });
-assert.deepEqual(byName['이영석'], { name: '이영석', paid: 0, owed: 9400, net: -9400 });
-assert.deepEqual(byName['하지원'], { name: '하지원', paid: 0, owed: 0, net: 0 }, 'member with no 차수 is listed at 0');
+assert.deepEqual(byName['정찬환'], { name: '정찬환', paid: 22800, owed: 9400, moved: 0, net: 13400 });
+assert.deepEqual(byName['정상범'], { name: '정상범', paid: 6400, owed: 9400, moved: 0, net: -3000 });
+assert.deepEqual(byName['한승남'], { name: '한승남', paid: 2400, owed: 3400, moved: 0, net: -1000 });
+assert.deepEqual(byName['이영석'], { name: '이영석', paid: 0, owed: 9400, moved: 0, net: -9400 });
+assert.deepEqual(byName['하지원'], { name: '하지원', paid: 0, owed: 0, moved: 0, net: 0 }, 'member with no 차수 is listed at 0');
 assert.equal(rows.reduce((s, r) => s + r.net, 0), 0, 'nets balance');
 assert.equal(treasurerOf(rows, ''), '정찬환', 'auto = biggest payer');
 assert.equal(treasurerOf(rows, '이영석'), '이영석');
@@ -33,6 +33,25 @@ const odd = settle([{ amount: 1000, payer: '정상범', split: ['정찬환', '�
 assert.deepEqual(odd.map((r) => r.owed), [333, 334, 333, 0, 0]);
 assert.equal(odd.reduce((s, r) => s + r.net, 0), 0);
 assert.equal(yen(1234567), '¥1,234,567');
+
+// 중간 송금: 이영석 already sent 정찬환 ¥5,000 and 정상범 sent ¥3,000 mid-trip.
+const sent = [{ from: '이영석', to: '정찬환', amount: 5000 }, { from: '정상범', to: '정찬환', amount: 3000 }];
+const after = Object.fromEntries(settle(expenses, members, sent).map((r) => [r.name, r]));
+assert.deepEqual(after['이영석'], { name: '이영석', paid: 0, owed: 9400, moved: 5000, net: -4400 }, 'sender owes the rest');
+assert.equal(after['정상범'].net, 0, 'paid in full mid-trip');
+assert.deepEqual(after['정찬환'], { name: '정찬환', paid: 22800, owed: 9400, moved: -8000, net: 5400 }, 'receiver is owed that much less');
+assert.equal(Object.values(after).reduce((s, r) => s + r.net, 0), 0, 'nets still balance');
+assert.equal(shareText(Object.values(after), '정찬환', expenses, sent),
+  '[도쿄 여행 정산] 총무 정찬환\n이영석 → 정찬환 ¥4,400\n한승남 → 정찬환 ¥1,000\n총 지출 ¥31,600 · 4건\n중간 송금 ¥8,000 · 2건 반영');
+// 중간 정산: recording exactly what is due brings everyone to 0, and later 차수 start from there.
+const due = payments(rows, '정찬환');
+assert.deepEqual(due, [{ from: '이영석', to: '정찬환', amount: 9400 }, { from: '정상범', to: '정찬환', amount: 3000 }, { from: '한승남', to: '정찬환', amount: 1000 }]);
+assert.ok(settle(expenses, members, due).every((r) => r.net === 0), 'midway settlement zeroes everyone');
+const later = settle([...expenses, { title: '라멘', amount: 5000, payer: '하지원', split: all.concat('하지원') }], members, due);
+assert.deepEqual(Object.fromEntries(later.map((r) => [r.name, r.net])), { 정찬환: -1000, 정상범: -1000, 한승남: -1000, 이영석: -1000, 하지원: 4000 }, 'only new 차수 count after it');
+assert.equal(shareText(settle(expenses, members, due), '정찬환', expenses, due).split('\n')[1], '더 주고받을 돈 없음');
+// treasurer who is owed money back sends it: the flow is reversed
+assert.deepEqual(payments(settle(expenses, members), '이영석')[0], { from: '이영석', to: '정찬환', amount: 13400 });
 console.log('settle calc ok');
 
 assert.deepEqual(parseConfig({ treasurer: ' 정찬환 ' }), { treasurer: '정찬환' });
@@ -45,6 +64,11 @@ assert.deepEqual(parseExpense(ok), { title: '라멘', amount: 3600, payer: '정�
 for (const bad of [{ ...ok, title: '' }, { ...ok, amount: 0 }, { ...ok, amount: 1.5 }, { ...ok, amount: '3600' },
   { ...ok, payer: '모르는 사람' }, { ...ok, split: [] }, { ...ok, split: ['정찬환', '모르는 사람'] }, { ...ok, split: ['정찬환', '정찬환'] }]) {
   assert.equal(parseExpense(bad), null, JSON.stringify(bad));
+}
+assert.deepEqual(parseTransfer({ from: ' 이영석 ', to: '정찬환', amount: 5000 }), { from: '이영석', to: '정찬환', amount: 5000 });
+for (const bad of [{ from: '이영석', to: '이영석', amount: 1 }, { from: '이영석', to: '모르는 사람', amount: 1 }, { from: '', to: '정찬환', amount: 1 },
+  { from: '이영석', to: '정찬환', amount: 0 }, { from: '이영석', to: '정찬환', amount: '5000' }, { from: '이영석', to: '정찬환', amount: 10.5 }]) {
+  assert.equal(parseTransfer(bad), null, JSON.stringify(bad));
 }
 console.log('expense parsing ok');
 

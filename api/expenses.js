@@ -4,9 +4,11 @@ import { MEMBERS } from '../members.js';
 
 const KEY = 'expenses';
 const CONFIG_KEY = 'settle-config';
+const TRANSFER_KEY = 'transfers'; // 중간 송금: money already sent between members
 // ponytail: flat cap instead of rate limiting, same as places
 const MAX_EXPENSES = 300;
 const MAX_AMOUNT = 10_000_000;
+const MAX_TRANSFERS = 300;
 const MAX_ROLLS = 50; // per 차수; bounds the stored history
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -29,6 +31,34 @@ export function parseExpense(body) {
   return { title, amount, payer, split };
 }
 
+// 중간 송금: who sent whom how much, between two different members.
+export function parseTransfer(body) {
+  const from = str(body?.from);
+  const to = str(body?.to);
+  const amount = body?.amount;
+  if (!MEMBERS.includes(from) || !MEMBERS.includes(to) || from === to) return null;
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_AMOUNT) return null;
+  return { from, to, amount };
+}
+
+async function transferHandler(req, res, id) {
+  if (req.method === 'POST') {
+    const transfer = parseTransfer(req.body);
+    if (!transfer) return res.status(400).json({ error: '보낸 사람, 받은 사람, 금액을 확인해 주세요.' });
+    if ((await db().hlen(TRANSFER_KEY)) >= MAX_TRANSFERS) return res.status(409).json({ error: '저장할 수 있는 송금 수를 넘었어요.' });
+    const item = { id: randomUUID(), ...transfer, at: Date.now() };
+    await db().hset(TRANSFER_KEY, { [item.id]: item });
+    return res.status(201).json(item);
+  }
+  if (req.method === 'DELETE') {
+    if (!id) return res.status(400).json({ error: '지울 송금을 찾지 못했어요.' });
+    await db().hdel(TRANSFER_KEY, id);
+    return res.status(204).end();
+  }
+  res.setHeader('Allow', 'POST, DELETE');
+  return res.status(405).end();
+}
+
 // 룰렛 쏘기: one 참석자 is drawn here, not in the browser, and pays the whole 차수.
 // Stored as split = [winner] so settle() needs no special case; `treat` only marks it for display.
 // It can be spun again, so every draw is appended to `rolls` with the server's clock and the people it was drawn from:
@@ -43,12 +73,14 @@ export function treated(expense, roll, old = {}, pick = randomInt, now = Date.no
 export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
-      const [all, config] = await Promise.all([db().hgetall(KEY), db().get(CONFIG_KEY)]);
+      const [all, config, sent] = await Promise.all([db().hgetall(KEY), db().get(CONFIG_KEY), db().hgetall(TRANSFER_KEY)]);
       const expenses = Object.values(all ?? {}).sort((a, b) => a.at - b.at);
+      const transfers = Object.values(sent ?? {}).sort((a, b) => a.at - b.at);
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).json({ expenses, config: config ?? { treasurer: '' } });
+      return res.status(200).json({ expenses, transfers, config: config ?? { treasurer: '' } });
     }
     const id = String(req.query.id ?? '');
+    if (req.query.kind === 'transfer') return await transferHandler(req, res, id);
     if (req.method === 'PUT' && !id) {
       const config = parseConfig(req.body);
       if (!config) return res.status(400).json({ error: '총무를 다시 골라 주세요.' });
