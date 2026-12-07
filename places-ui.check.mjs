@@ -38,7 +38,7 @@ const sdk = {
     PlaceDetailsPlaceRequestElement: class extends Element { constructor(options) { super(); this.place = options.place; } },
     PlaceAllContentElement: Element, AdvancedPlaceDetailsElement: Element, PlaceMediaElement: class extends Element { constructor(options) { super(); Object.assign(this, options); this.searchMediaCount = 0; } } },
   importLibrary: async name => name === 'maps'
-    ? { Map: class { constructor(el, options) { this.options = options; this.center = { lat: 35.68, lng: 139.76 }; } getCenter() { return this.center; } setCenter(center) { this.center = center; } panTo() {} panBy() {} addListener(type, listener) { this['on' + type] = listener; } setZoom(zoom) { this.zoom = zoom; } fitBounds() {} } }
+    ? { Map: class { constructor(el, options) { this.options = options; this.center = { lat: 35.68, lng: 139.76 }; } getCenter() { return this.center; } setCenter(center) { this.center = center; } panTo() {} panBy() {} addListener(type, listener) { this['on' + type] = listener; } setZoom(zoom) { this.zoom = zoom; } fitBounds(bounds) { this.fitted = bounds; } } }
     : name === 'marker' ? { AdvancedMarkerElement: class extends Element { constructor(options) { super(); Object.assign(this, options); } } }
     : { LatLngBounds: class { extend() {} } }
 };
@@ -185,6 +185,21 @@ node('place-dialog').close();
 assert.equal(context.picked.name, '라멘', 'cancel preserves previous selection');
 menuWidget.dispatch('gmp-load');
 assert.equal(node('place-menu-photos').children.length, 0, 'closed preview clears menu content');
+
+const at = (name, lat, lng) => ({ ...rest(name), location: { latitude: lat, longitude: lng } });
+await context.openPlaceSearch();
+context.placeMap.center = { lat: 35.71, lng: 139.79 }; // where I am
+node('place-query').value = '카페';
+searchReplies.push({ places: [at('가까운', 35.712, 139.791), at('먼', 35.66, 139.70)] });
+await context.searchPlaces();
+const view = context.placeMap.fitted;
+assert.ok(Math.abs(view.north - 35.71 - 500 / 111320) < 1e-9 && Math.abs(view.south - 35.71 + 500 / 111320) < 1e-9, 'a nearby result frames ~500m around me, not every pin');
+assert.ok(view.east > 139.79 && view.west < 139.79);
+context.placeMap.center = { lat: 35.71, lng: 139.79 };
+node('place-query').value = '후지산';
+searchReplies.push({ places: [at('후지1', 35.36, 138.73), at('후지2', 35.37, 138.74)] });
+await context.searchPlaces();
+assert.equal(context.placeMap.fitted.north, undefined, 'nothing within 500m falls back to fitting all results');
 
 await context.openPlaceSearch();
 node('place-query').value = '첫 검색';

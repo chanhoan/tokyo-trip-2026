@@ -942,6 +942,7 @@
       document.getElementById('place-results').replaceChildren(resultList, moreButton);
       var c = placeMap.getCenter();
       c = c.toJSON ? c.toJSON() : c;
+      searchCenter = c; // results are framed around where the map was (my location once it's known)
       var body = { textQuery: query, languageCode: 'ko', regionCode: 'JP', pageSize: 20,
         locationBias: { circle: { center: { latitude: c.lat, longitude: c.lng }, radius: 5000 } } };
       await loadPage(request, body);
@@ -1010,7 +1011,7 @@
     moreButton.disabled = false;
     moreButton.textContent = '결과 더 보기';
     moreButton.hidden = !nextPage;
-    showResultPins(results);
+    showResultPins(results, !body.pageToken); // "결과 더 보기" adds pins without moving the map
     return rows;
   }
   async function loadMore() {
@@ -1031,7 +1032,16 @@
     }
   }
   function openRow(row) { return previewPlace(new google.maps.places.Place({ id: row.id })); }
-  function showResultPins(places) {
+  // ── framing: show ~500m around the search centre instead of zooming out to fit every result ──
+  var NEAR_METERS = 500;
+  var searchCenter = null;
+  function nearBox(center, meters) {
+    var dLat = meters / 111320;
+    var dLng = meters / (111320 * Math.cos(center.lat * Math.PI / 180));
+    return { south: center.lat - dLat, north: center.lat + dLat, west: center.lng - dLng, east: center.lng + dLng };
+  }
+  function inBox(box, p) { return p.lat >= box.south && p.lat <= box.north && p.lng >= box.west && p.lng <= box.east; }
+  function showResultPins(places, reframe) {
     clearPlaceMarkers();
     var request = searchRequest;
     var bounds = new mapLibraries[2].LatLngBounds();
@@ -1048,7 +1058,12 @@
       bounds.extend(place.location);
     });
     if (places.length && sheetSize === 'peek') setSheet('half');
-    if (placeMarkers.length === 1) { placeMap.setZoom(16); focusOn(placeMarkers[0].marker.position); }
+    var box = searchCenter && nearBox(searchCenter, NEAR_METERS);
+    if (reframe === false) { /* keep the view the person is looking at */ }
+    else if (placeMarkers.length === 1) { placeMap.setZoom(16); focusOn(placeMarkers[0].marker.position); }
+    // some results within ~500m: frame that neighbourhood; the farther pins stay on the map, a pan away
+    else if (box && places.some(function (place) { return place.location && inBox(box, place.location); })) placeMap.fitBounds(box, mapPadding());
+    // nothing nearby (e.g. searching another town): fall back to showing all results
     else if (placeMarkers.length) placeMap.fitBounds(bounds, mapPadding());
     var status = document.getElementById('place-status');
     status.textContent = places.length ? places.length + '곳을 찾았어요. 핀이나 목록에서 장소를 골라 보세요.' + (nextPage ? ' 목록 끝에서 더 볼 수 있어요.' : '') : '검색 결과가 없어요. 지역명이나 다른 장소 이름으로 다시 검색해 주세요.';
