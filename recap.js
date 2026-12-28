@@ -187,8 +187,9 @@ function burst() {
   }
 }
 
-function tune(filmPlaying = false) {
+function tune() {
   if (!band) return;
+  const film = $('video'), filmPlaying = !!film && !film.paused && !film.ended;
   band.level = state.at === 0 ? 0 : state.at < 3 ? 1 : 2;
   band.fade(!state.sound || filmPlaying ? 0 : state.at === FILM_SLIDE ? 0.18 : 0.5);
 }
@@ -204,8 +205,7 @@ function setSound(on) {
 function watchFilm() {
   const film = $('video');
   if (!film) return;
-  film.addEventListener('play', () => tune(true));
-  for (const type of ['pause', 'ended']) film.addEventListener(type, () => { if (film.isConnected) tune(); });
+  for (const type of ['play', 'pause', 'ended']) film.addEventListener(type, () => tune());
 }
 document.addEventListener('visibilitychange', () => { if (band) band.ctx[document.hidden ? 'suspend' : 'resume'](); });
 
