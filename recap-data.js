@@ -5,7 +5,7 @@ export const WHITE = '#ffffff';
 export const LIME = '#dbff45';
 export const PINK = '#ff9acb';
 export const ALBUM = 'https://photos.app.goo.gl/VbK4XjspMUatFtb1A';
-export const FILM = ''; // path of the 16:9 highlight video; empty shows 영상 준비 중
+export const FILM = 'recap-film.mp4'; // 16:9 highlight video; empty shows 영상 준비 중
 
 const img = (name) => 'recap-img/' + name + '.webp';
 export const COVER = img('6-14');
