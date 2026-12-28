@@ -1,9 +1,14 @@
 // The trip recap that covers the finished trip page (index.html). Slides are drawn from recap-data.js; notes and votes live in /api/recap.
 import { Band } from './recap-band.js';
-import { ALBUM, BLACK, BOWLS, BUSIEST, COVER, CREW, DAYS, FILM, FINALE, FIVE, HOURS, LIME, PINK, POSTER, TOTAL, WHITE } from './recap-data.js';
+import { ALBUM, BLACK, BOWLS, BUSIEST, COVER, CREW, DAYS, FILM, FINALE, FIVE, FRONTED, HOURS, LIME, PAYMENTS, PINK, POSTER, RECEIPT, SPENT, TOTAL, WHEEL, WHITE } from './recap-data.js';
 
-const FILM_SLIDE = 7;
-const LAST = 9;
+// places in SLIDES below
+const DAYS_SLIDE = 4;
+const CREW_SLIDE = 9;
+const FILM_SLIDE = 10;
+const NOTES_SLIDE = 11;
+const LAST = 12;
+const STAMPS = [[50, 31, -14], [8, 33, 9], [36, 20, 6], [12, 22, -20], [52, 40, 16], [24, 41, -7], [4, 43, 12], [40, 34, -12]]; // left cqw, top cqh, tilt
 const NOTE_COLORS = [LIME, WHITE, '#ffd21f', '#5cc3ff', '#a98bff'];
 const CONFETTI = ['#ff5a2b', '#2436ff', WHITE, PINK, '#00c274', BLACK];
 const TILTS = [-5, 3, -2, 5, -4, 2];
@@ -68,10 +73,15 @@ const SLIDES = [
         <g fill="#fff" font-size="13" font-weight="700" text-anchor="middle"><text x="200" y="142">0시</text><text x="255" y="205">6시</text><text x="200" y="266">12시</text><text x="146" y="205">18시</text></g></svg>
       <div><div class="r-hour big" aria-hidden="true"></div><p>그 시간에만 427개. 새벽 3시부터 8시까진 0개</p></div></section>`, enter: sweep },
   { bg: null, ink: BLACK, next: () => '다음', html: dayView },
-  { bg: '#00c274', ink: BLACK, next: () => '우리 얘기도 해줘', html: () => `<section class="r-bowls">
+  { bg: '#10295c', ink: WHITE, next: () => '다음', html: gwangjuView, enter: () => { timer = setTimeout(() => band?.sound('no'), 1500); } },
+  { bg: '#00c274', ink: BLACK, next: () => '얼마 썼는데?', html: () => `<section class="r-bowls">
       <h2 aria-label="그리고 면, 면, 면">그리고<br>${['면,', '면,', '면'].map((c, i) => `<span class="ch" style="animation-delay:${0.3 + i * 0.25}s">${c}</span>`).join(' ')}</h2>
       ${['파를 가득 올린 라멘', '숙주와 고기를 쌓은 라멘', '프라이팬에 볶은 야키소바'].map((alt, i) => `<div><img src="${BOWLS[i]}" alt="${alt}"></div>`).join('')}
       <p class="slam">12/7 오후 2:39</p><p class="slam">12/10 오후 1:34</p><p class="slam">12/5 밤 10:24, 야식</p></section>` },
+  { bg: '#8fd8ff', ink: BLACK, next: () => '커피는 누가 샀어?', html: () => `<section class="r-money"><h2 class="pop">편의점이<br>야키니쿠를 이겼어</h2><div class="r-slot"></div>
+      <div class="r-feed"><article><p>12월 5일부터 12일까지, ${PAYMENTS}번 결제</p><dl>${RECEIPT.map(([what, yen]) => `<div><dt>${what}</dt><dd>¥${count(yen)}</dd></div>`).join('')}</dl>
+      <p>우리가 쓴 돈</p><div class="r-sum big" aria-label="¥${count(SPENT)}">¥${count(SPENT)}</div><p>절반은 상범이 먼저 냈어. ¥${count(FRONTED)}</p></article></div></section>`, enter: printReceipt },
+  { bg: '#19bfa9', ink: BLACK, next: () => '우리 얘기도 해줘', html: wheelView },
   { bg: WHITE, ink: BLACK, next: () => '영상 보러 가기', html: memberView, enter: countMember },
   { bg: BLACK, ink: WHITE, next: () => '다음', html: () => `<section><div class="r-film" style="position:absolute;inset:0"><div class="r-screen">${FILM
       ? `<video src="${FILM}" poster="${POSTER}" controls playsinline preload="metadata"></video>`
@@ -103,6 +113,22 @@ function dayView() {
     <div class="r-day-foot"><div><p>${state.status || (votes ? votes + '표' : '')}</p><h2>${d.title}</h2></div><button type="button" class="pill press" data-act="vote" aria-pressed="${mine}">${mine ? '내 최고의 날' : '이날이 최고'}</button></div>
     ${state.asking ? `<div class="r-ask pop"><p>누구 표야?</p>${people(null)}</div>` : ''}
     <div class="r-chips" role="group" aria-label="날짜 고르기">${DAYS.map((x, i) => `<button type="button" class="press" data-act="day" data-arg="${i}" aria-label="12월 ${x.day}일" aria-pressed="${i === state.day}">${x.day}</button>`).join('')}</div></section>`;
+}
+const stamp = ([x, y, tilt], late) => `<span class="big slam" style="left:${x}cqw;top:${y}cqh;rotate:${tilt}deg${late ? ';animation-delay:1.5s' : ''}">기각</span>`;
+function gwangjuView() {
+  const judges = ['찬환', '영석', '지원'].map((short) => CREW.find((p) => p.short === short));
+  return `<section class="r-plea"><h2>나도<br>데려가라</h2>
+    <article class="pop"><p>12월 5일 12:20 일정 신청</p><div class="big">광주광역시</div><div><img src="${CREW[5].photo}" alt=""><span>성원, 출발 열흘 전에 신청</span></div></article>
+    <div class="r-stamps" aria-hidden="true">${stamp(STAMPS[0], true)}</div>
+    <div class="r-verdict"><div>${judges.map((p, i) => `<img class="slam" src="${p.photo}" alt="" style="animation-delay:${0.7 + i * 0.25}s">`).join('')}<p>싫어요 3개, 기각<br>찬환, 영석, 지원</p></div>
+    <button type="button" class="press" data-act="plead">다시 신청하기</button></div></section>`;
+}
+function wheelView() {
+  return `<section class="r-wheel"><h2 aria-live="polite">오늘은 누가 쏠까</h2>
+    <div class="r-disc"><div class="r-turn">${WHEEL.map((p, i) => `<div style="rotate:${i * 72}deg"><img src="${p.photo}" alt="${p.short}"></div>`).join('')}</div>
+      <svg aria-hidden="true" viewBox="0 0 40 44"><path d="M4 4h32L20 40z" fill="#fff" stroke="#000" stroke-width="5" stroke-linejoin="round"/></svg>
+      <button type="button" class="big press" data-act="spin">돌려</button></div>
+    <div class="r-odds"><div class="pop" hidden>${WHEEL.map((p) => `<div${p.hits ? '' : ' class="none"'}>${p.short}<span class="big">${p.hits}번</span></div>`).join('')}</div><p>여행 때 돌리던 그 룰렛이야. 가운데를 눌러봐.</p></div></section>`;
 }
 function memberView() {
   const p = CREW[state.who], most = Math.max(...p.daily);
@@ -174,6 +200,12 @@ function sweep() {
   show(0);
   timer = setInterval(() => { hour += 1; show(hour); band?.sound(hour < 24 ? 'tick' : 'win'); if (hour >= 24) clearInterval(timer); }, 75);
 }
+function printReceipt() {
+  if (calm.matches) return;
+  $('.r-sum').textContent = '¥0';
+  let line = 0;
+  timer = setInterval(() => { line += 1; band?.sound('tick'); if (line === 14) { clearInterval(timer); climb(1000, (p) => { $('.r-sum').textContent = '¥' + count(SPENT * p); }); } }, 157);
+}
 function burst() {
   band?.sound('win');
   if (calm.matches) return;
@@ -224,7 +256,7 @@ async function loadShared() {
     drawWall();
   } catch (err) {
     console.error('recap load failed', err);
-    if (state.at === 8) say('방명록을 불러오지 못했어요.');
+    if (state.at === NOTES_SLIDE) say('방명록을 불러오지 못했어요.');
   }
 }
 function say(text) { const line = $('.r-send [role="status"]'); if (line) line.textContent = text; }
@@ -237,7 +269,7 @@ async function send(button) {
     const note = await api('note', { by, msg });
     state.notes = { ...state.notes, [by]: note };
     state.draft = '';
-    if (state.at === 8) { $('textarea').value = ''; say('붙였어요.'); drawWall(); burst(); }
+    if (state.at === NOTES_SLIDE) { $('textarea').value = ''; say('붙였어요.'); drawWall(); burst(); }
   } catch (err) { say(err.message); } finally { button.disabled = false; }
 }
 async function vote() {
@@ -250,7 +282,7 @@ async function vote() {
   if (!off) burst();
   try { await api('vote', { by, day: off ? null : day }); } catch (err) {
     Object.assign(state, { votes: before, status: err.message });
-    if (state.at === 4) draw();
+    if (state.at === DAYS_SLIDE) draw();
   }
 }
 
@@ -269,13 +301,36 @@ const ACTIONS = {
     state.guess = { who: Number(i), shown: false }; draw(); band?.sound('drum');
     timer = setTimeout(() => { state.guess.shown = true; draw(); if (state.guess.who === 0) burst(); else band?.sound('no'); }, calm.matches ? 0 : 1100);
   },
-  day(i) { const from = background(4); Object.assign(state, { day: Number(i), asking: false, status: '' }); paint(from); draw(); band?.sound('pop'); },
+  plead(_, button) {
+    const box = $('.r-stamps'), next = STAMPS[box.children.length];
+    if (!next) return;
+    box.insertAdjacentHTML('beforeend', stamp(next)); band?.sound('no');
+    if (box.children.length === STAMPS.length) button.textContent = '그만 신청해';
+  },
+  // The pointer all but stops on 지원 (252 to 324 degrees), hesitates, then slips on to 승남.
+  spin(_, button) {
+    if (button.disabled) return;
+    const disc = $('.r-turn'), laps = Number(disc.dataset.laps ?? 0) + 5, odds = $('.r-odds > div');
+    const turn = (deg, time) => { disc.style.transition = calm.matches ? 'none' : 'transform ' + time; disc.style.transform = `rotate(${laps * 360 - deg}deg)`; };
+    disc.dataset.laps = laps; button.disabled = true; odds.hidden = true;
+    $('.r-wheel h2').textContent = '지원 나와라'; band?.sound('drum');
+    turn(261, '3s cubic-bezier(.12, .7, .15, 1)');
+    timer = setTimeout(() => {
+      turn(236, '.5s cubic-bezier(.5, 0, .2, 1.6)');
+      timer = setTimeout(() => {
+        button.disabled = false; odds.hidden = false; band?.sound('win');
+        $('.r-wheel h2').textContent = '지원만 또 피했어';
+        $('.r-odds p').textContent = '여행 중 룰렛 6번, 총 ¥11,474. 지원은 4번 들어가서 한 번도 안 걸리고 집에 갔어.';
+      }, calm.matches ? 0 : 600);
+    }, calm.matches ? 0 : 3700);
+  },
+  day(i) { const from = background(DAYS_SLIDE); Object.assign(state, { day: Number(i), asking: false, status: '' }); paint(from); draw(); band?.sound('pop'); },
   who(i) { stop(); state.who = Number(i); draw(); band?.sound('pop'); countMember(); },
   flip(_, el) { const back = el.classList.toggle('flipped'); el.style.setProperty('--turn', back ? '180deg' : '0deg'); band?.sound('pop'); },
   me(name) {
     state.me = name;
     try { localStorage.setItem('tripMember', name); } catch { /* storage blocked: ask each visit */ }
-    if (state.at === 4) { vote(); return; }
+    if (state.at === DAYS_SLIDE) { vote(); return; }
     root.querySelectorAll('.r-notes .r-people button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.arg === name)));
     say('');
   },
@@ -293,8 +348,8 @@ root.addEventListener('click', (e) => {
 root.addEventListener('input', (e) => { if (e.target.matches('textarea')) state.draft = e.target.value; });
 
 function step(way) {
-  if (state.at === 4 && DAYS[state.day + way]) ACTIONS.day(state.day + way);
-  else if (state.at === 6 && CREW[state.who + way]) ACTIONS.who(state.who + way);
+  if (state.at === DAYS_SLIDE && DAYS[state.day + way]) ACTIONS.day(state.day + way);
+  else if (state.at === CREW_SLIDE && CREW[state.who + way]) ACTIONS.who(state.who + way);
   else if (SLIDES[state.at + way]) go(state.at + way);
 }
 card.addEventListener('pointermove', (e) => {
