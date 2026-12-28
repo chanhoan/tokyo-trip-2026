@@ -45,17 +45,18 @@ assert.equal((await call('PUT', { kind: 'note' }, { by, msg: '' })).code, 400);
 assert.equal((await call('PUT', {}, {})).code, 405);
 assert.equal((await call('DELETE', {})).code, 405);
 
-// the finished trip: other pages lead to the recap, trip records can be read but not changed
+// the finished trip: only the recap and what it loads is served
 console.log = () => {};
 const visit = (path, method = 'GET') => middleware(new Request('https://trip.test' + path, { method }));
-for (const page of ['/settle.html', '/settle.htm%6c', '/' + encodeURIComponent('도쿄·후지·요코하마 동선 지도.html')]) {
-  assert.equal(visit(page).status, 307, page);
-  assert.equal(visit(page).headers.get('location'), 'https://trip.test/');
+for (const path of ['/settle.html', '/settle.htm%6c', '/' + encodeURIComponent('도쿄·후지·요코하마 동선 지도.html'), '/settle-calc.js', '/crew.jpg', '/package.json',
+  '/api/expenses', '/api/%65xpenses', '/api/places?voter=x', '/api/config', '/api/rate', '/api/recap/x', '/nothing', '/%zz', '/_vercel%2f..%2fsettle.html']) {
+  assert.equal(visit(path).status, 307, path);
+  assert.equal(visit(path).headers.get('location'), 'https://trip.test/');
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal(visit(path, method).status, 403, method + ' ' + path);
 }
-for (const path of ['/', '/index.html', '/recap.js', '/api/recap', '/api/places']) assert.equal(visit(path).headers.get('x-middleware-next'), '1', path);
-for (const path of ['/api/places', '/api/%70laces', '/api/expenses?kind=transfer']) for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-  if (method === 'PATCH' && !path.includes('laces')) continue;
-  assert.equal(visit(path, method).status, 403, method + ' ' + path);
+const used = [COVER, FINALE, POSTER, FILM, ...BOWLS, ...CREW.map((p) => p.photo), ...DAYS.flatMap((d) => d.photos.map((p) => p.src))].filter(Boolean);
+for (const path of ['', 'index.html', 'styles.css', 'recap.css', 'recap.js', 'recap-data.js', 'recap-band.js', 'members.js', 'fav-0.png', 'api/recap', '_vercel/insights/script.js', ...used]) {
+  assert.equal(visit('/' + path).headers.get('x-middleware-next'), '1', path);
 }
 assert.equal(visit('/api/recap?kind=note', 'PUT').headers.get('x-middleware-next'), '1', 'the guestbook still writes');
 
@@ -66,7 +67,7 @@ assert.equal(BUSIEST, 14);
 for (const p of CREW) assert.equal(p.daily.reduce((a, b) => a + b, 0), p.total, p.name);
 assert.deepEqual(CREW.map((p) => p.total), CREW.map((p) => p.total).sort((a, b) => b - a), 'most uploads first');
 assert.deepEqual(FIVE.map((p) => p.name), MEMBERS);
-for (const src of [COVER, FINALE, POSTER, ...BOWLS, ...CREW.map((p) => p.photo), ...DAYS.flatMap((d) => d.photos.map((p) => p.src)), ...(FILM ? [FILM] : [])]) assert.ok(existsSync(src), src);
+for (const src of used) assert.ok(existsSync(src), src);
 const page = readFileSync('index.html', 'utf8');
 assert.match(page, /<div id="recap"><\/div>\n<div class="wrap" inert>/);
 assert.match(page, /<script type="module" src="recap\.js"><\/script>\s*$/);
