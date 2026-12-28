@@ -40,3 +40,11 @@ export const TOTAL = CREW.reduce((sum, p) => sum + p.total, 0);
 export const FIVE = MEMBERS.map((name) => CREW.find((p) => p.name === name));
 export const HOURS = [2, 2, 10, 0, 0, 0, 0, 0, 0, 9, 117, 333, 167, 333, 427, 391, 401, 153, 206, 100, 68, 205, 25, 14];
 export const BUSIEST = HOURS.indexOf(Math.max(...HOURS));
+
+// From the trip's own records (places and expenses in Redis), counted on 2026-12-28.
+export const SPENT = 306681;
+export const PAYMENTS = 47;
+export const RECEIPT = [['편의점 13번', 39946], ['야키니쿠 한 판', 39270], ['부끄부끄 메이드카페', 7560], ['영석의 혀클리너', 999]]; // the first line gets the highlighter
+export const FRONTED = 158493; // paid up front by 정상범
+// 룰렛 쏘기: 6 spins, ¥11,474. Clockwise from the top; hits = times drawn.
+export const WHEEL = [['영석', 2], ['찬환', 2], ['상범', 1], ['승남', 1], ['지원', 0]].map(([short, hits]) => ({ ...CREW.find((p) => p.short === short), hits }));
