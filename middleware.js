@@ -1,3 +1,5 @@
+const OPEN = /^\/(index\.html|styles\.css|members\.js|fav-\d\.png|recap(-band|-data)?\.js|recap\.css|recap-film\.mp4|recap-img\/[\w-]+\.webp|api\/recap|_vercel\/insights\/[\w-]+(\.js)?)?$/;
+
 // Vercel Routing Middleware: runs before every request (pages, assets, API) and writes one line to the runtime logs.
 export default function middleware(request) {
   const h = request.headers;
@@ -10,10 +12,9 @@ export default function middleware(request) {
     city: decodeURIComponent(h.get('x-vercel-ip-city') ?? ''),
     ua: h.get('user-agent'),
   }));
-  // The trip is over: every page leads to the recap on /, and the trip's records are read-only.
-  const path = decoded(url.pathname); // /settle.htm%6c is the same page
-  if (path.endsWith('.html') && path !== '/index.html') return Response.redirect(new URL('/', url), 307);
-  if (/^\/api\/(places|expenses)\b/.test(path) && !['GET', 'HEAD'].includes(request.method)) {
+  // The trip is over: only what the recap on / loads is served, everything else (정산 included) leads back to it.
+  if (!OPEN.test(decoded(url.pathname))) {
+    if (['GET', 'HEAD'].includes(request.method)) return Response.redirect(new URL('/', url), 307);
     return Response.json({ error: '여행이 끝나서 더는 고칠 수 없어요.' }, { status: 403 });
   }
   // Hand the request on, as @vercel/functions next() does; returning nothing left API calls empty under vercel dev.
@@ -21,5 +22,5 @@ export default function middleware(request) {
 }
 
 function decoded(path) {
-  try { return decodeURIComponent(path); } catch { return path; } // malformed escapes match no file anyway
+  try { return decodeURIComponent(path); } catch { return path; } // malformed escapes match nothing in OPEN
 }
