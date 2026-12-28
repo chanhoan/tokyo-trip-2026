@@ -364,6 +364,6 @@ assert.equal(themeContext.nextTheme(false, true), '', 'dark system, light shown:
 // Both pages apply the stored choice in <head>, before anything is painted, with the very same snippet
 const early = html.match(/<script>\(function \(\) \{ try \{ var t = localStorage\.getItem\('theme'\)[^\n]*<\/script>/)?.[0];
 assert.ok(early, 'index.html applies the stored theme in <head>');
-assert.ok(html.indexOf(early) < html.indexOf('<div class="wrap">'), 'before the body content');
+assert.ok(html.indexOf(early) < html.indexOf('<div class="wrap"'), 'before the body content');
 assert.ok(readFileSync('settle.html', 'utf8').includes(early), 'settle.html applies it the same way');
 console.log('theme ok');

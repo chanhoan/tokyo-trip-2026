@@ -9,9 +9,12 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Gasoek+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<div class="wrap">
+<link rel="stylesheet" href="recap.css">
+<!-- the trip is over: the page below is only the blurred backdrop of the recap (recap.js) -->
+<div id="recap"></div>
+<div class="wrap" inert>
 <header>
   <div class="head-meta">
     <div class="kicker">2026.12.5 – 12.12 · 7박 8일</div>
@@ -1786,3 +1789,4 @@
   load();
 })();
 </script>
+<script type="module" src="recap.js"></script>
